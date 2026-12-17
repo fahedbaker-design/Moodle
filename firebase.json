@@ -1,0 +1,10 @@
+{
+  "hosting": {
+    "site": "fbs-moodle",
+    "public": ".",
+    "ignore": ["firebase.json", "README.md", "AGENTS.md", "**/.*", "**/node_modules/**"],
+    "headers": [
+      {"source": "**/*.@(js|html)", "headers": [{"key": "Cache-Control", "value": "no-cache"}]}
+    ]
+  }
+}

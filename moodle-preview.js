@@ -1,21 +1,31 @@
-/* Grade · Moodle preview. Full-screen quick review on the "View all submissions" page.
+/* Sketch · Moodle preview. Full-screen quick review on the "View all submissions" page.
    Read-only towards Moodle: grades are kept on this device and exported as CSV. */
 (function(){
 'use strict';
 if(window.__gradeView){window.__gradeView.style.display='flex';return}
 const D=document;
 const PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
-const FILE_RE=/\/pluginfile\.php\/\d+\/assignsubmission_file\/submission_files\/\d+\//;
+/* a submitted file's link, in every form met so far (4.78.0): /pluginfile.php/…/assignsubmission_file/submission_files/…,
+   pluginfile.php?file=…, and the university's local/filepreview/preview.php?p=…; each becomes the plain pluginfile.php address */
+const FILE_RE=/^\/?\d+\/assignsubmission_file\/submission_files\/\d+\/[^/]/;
+function fileOf(href){let u;try{u=new URL(href,location.href)}catch(_){return null}
+  if(u.origin!==location.origin)return null;
+  let path=null;
+  const m=decodeURIComponent(u.pathname).match(/\/pluginfile\.php(\/.+)$/);
+  if(m)path=m[1];
+  else for(const v of u.searchParams.values())if(FILE_RE.test(v)){path=v;break}
+  if(!path||!FILE_RE.test(path))return null;
+  path=path.replace(/^\/?/,'/');
+  const root=((window.M&&M.cfg&&M.cfg.wwwroot)||location.origin).replace(/\/$/,'');
+  return{url:root+'/pluginfile.php'+path.split('/').map(encodeURIComponent).join('/'),name:path.split('/').pop()}}
 const USER_SEL='a[href*="/user/view.php"],a[href*="user/profile.php"]';
 const clean=a=>{const c=a.cloneNode(true);c.querySelectorAll('.userinitials,img').forEach(e=>e.remove());return c.textContent.trim()};
 
 const students=[...D.querySelectorAll('table tbody tr')].map(tr=>{
   const links=[...tr.querySelectorAll(USER_SEL)];if(!links.length)return null;
   const seen=new Set(),files=[];
-  tr.querySelectorAll('a[href*="pluginfile.php"]').forEach(x=>{
-    if(!FILE_RE.test(x.href))return;
-    const u=x.href.replace(/([?&])forcedownload=1&?/,'$1').replace(/[?&]$/,'');
-    if(!seen.has(u)){seen.add(u);files.push({url:u,name:decodeURIComponent(u.split('?')[0].split('/').pop())})}});
+  tr.querySelectorAll('a[href]').forEach(x=>{const f=fileOf(x.href);
+    if(f&&!seen.has(f.url)){seen.add(f.url);files.push(f)}});
   return{uid:(links[0].href.match(/[?&]id=(\d+)/)||[])[1]||'',name:links.map(clean).sort((a,b)=>b.length-a.length)[0]||'',files}
 }).filter(s=>s&&s.name&&s.files.length);
 if(!students.length){alert('لم أجد تسليمات بملفات. افتح «عرض جميع التسليمات» ثم اضغط الزر.');return}
