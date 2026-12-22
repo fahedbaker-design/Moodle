@@ -4,18 +4,22 @@ on:
   push:
     branches:
       - main
-  pull_request:
+    # 2026-12-22 (Adam): fewer Actions runs, as in the other apps. No preview per pull request, no deploy for notes alone
+    paths-ignore:
+      - 'AGENTS.md'
+      - 'README.md'
+      - '.github/**'
   workflow_dispatch:
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           firebaseServiceAccount: "${{ secrets.FIREBASE_SERVICE_ACCOUNT_STUDIO_APPS }}"
           projectId: studio-apps-305ad
-          # push to main = live site; a pull request = temporary preview channel (7 days)
-          channelId: ${{ github.event_name == 'pull_request' && format('pr{0}', github.event.number) || 'live' }}
-          expires: 7d
+          # push to main = live site
+          channelId: live
