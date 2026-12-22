@@ -4,7 +4,7 @@
 (function(){
 'use strict';
 if(window.__gradePull){window.__gradePull.remove();}
-const VER='moodle-1.0.0';
+const VER='moodle-1.1.0';
 const D=document;
 /* sizes and file names isolated so «4.0 MB» and «name.zip» read the right way inside Arabic text */
 const kb=n=>'\u2066'+(n<1024?n+' B':n<1048576?(n/1024).toFixed(0)+' KB':(n/1048576).toFixed(1)+' MB')+'\u2069';
@@ -61,14 +61,14 @@ li.p .bar{display:block}
 .go.g{background:var(--fill);color:var(--blue)}
 .go:disabled{opacity:.4;cursor:default}.go[hidden]{display:none}
 .h{font-size:13px;color:var(--ink2);text-align:center;margin:10px 0 0}.h:empty{display:none}
-/* 4.79.0: the ZIP's name, editable before saving (an iOS text field) */
-.nmw{display:flex;align-items:center;gap:6px;margin-top:8px}
+/* the ZIP's name, editable from the start (an iOS text field) */
+.nmw{display:flex;align-items:center;gap:6px;margin-top:8px}.nmw[hidden]{display:none}
 .nm{flex:1;min-width:0;height:40px;border:0;border-radius:10px;padding:0 12px;background:var(--bg);color:var(--ink);font:inherit;outline:none;-webkit-appearance:none}
 .nm:focus{box-shadow:0 0 0 2px var(--blue)}
 .nmw span{color:var(--ink2);font-size:15px}
 </style><div class="w"><div class="card" dir="rtl" role="dialog" aria-label="سحب من مودل">
 <div class="hd"><div class="tx"><div class="t">سحب من مودل</div><div class="c"></div></div><button class="x" aria-label="إغلاق"><svg viewBox="0 0 12 12"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg></button></div>
-<ul>${STAGES.map((n,i)=>`<li data-s="wait"><span class="mk">${i+1}</span><div class="tx"><div class="n">${n}</div><div class="d"></div><div class="bar"><i></i></div></div></li>`).join('')}</ul>
+<ul>${STAGES.map((n,i)=>`<li data-s="wait"><span class="mk">${i+1}</span><div class="tx"><div class="n">${n}</div><div class="d"></div>${i===3?'<div class="nmw" hidden><input class="nm" dir="auto" enterkeyhint="done" autocomplete="off" aria-label="اسم الملف"><span>.zip</span></div>':''}<div class="bar"><i></i></div></div></li>`).join('')}</ul>
 <div class="ft"><button class="go" hidden></button><p class="h"></p></div></div></div>`;
 D.body.appendChild(box);
 /* 4.78.1 (user: «opening Safari's sidebar shrinks everything on screen, the card too»): the card keeps one size on the screen.
@@ -96,14 +96,38 @@ const hint=t=>$('.h').textContent=t||'';
 const url=new URL(location.href);
 const cfg=window.M&&M.cfg||{};
 const txt=sel=>((D.querySelector(sel)||{}).textContent||'').replace(/\s+/g,' ').trim();
-/* older Moodle: h1 = course, h2 = exercise. Moodle 4.5's new submissions page: h1 = exercise, h2 = «التسليمات» */
-let assignName=txt('[role=main] h2, #region-main h2, .page-context-header h2'),courseName=txt('.breadcrumb a[href*="/course/view.php"]');
-if(!assignName||/^(التسليمات|عرض جميع التسليمات|Submissions|View all submissions|Grading)$/i.test(assignName))assignName=txt('.page-header-headings h1, #page-header h1, header h1, h1')||assignName;
-else courseName=courseName||txt('.page-header-headings h1, header h1');
+/* 1.1.0 (user: «every file is called تسليمات, I can't tell which is which»): the file is named course - section - exercise.
+   The page's own heading («التسليمات», «Submissions»…) is never the exercise's name. Vowel marks are ignored in the comparison. */
+const plain=t=>t.replace(/[\u064B-\u0652\u0640\u200e\u200f]/g,'').trim();
+const GENERIC=/^((عرض|تقييم|تقدير)\s+)?((جميع|كل|كافة)\s+)?(ال)?(تسليمات|تقديمات|تقييم|تقدير|درجات)(\s+(الطلاب|الطلبة|الواجب|المهمة|التمرين))?$|^((view|grade)\s+)?(all\s+)?(submissions?|grading)$/i;
+const named=t=>t&&!GENERIC.test(plain(t))?t:'';
+const CRUMB='.breadcrumb a, [aria-label="Breadcrumb"] a, #page-navbar a';
+/* the course: its full name is the link's title when Moodle shows the short one */
+const courseLink=[...D.querySelectorAll(CRUMB)].find(a=>/\/course\/view\.php/.test(a.href));
+let courseName=courseLink?(courseLink.title||courseLink.textContent).replace(/\s+/g,' ').trim():'';
+const cmid=url.searchParams.get('id');
+/* the exercise: its own link in the breadcrumb, then the headings.
+   Older Moodle: h1 = course, h2 = exercise. Moodle 4.5's new submissions page: h1 = exercise, h2 = «التسليمات» */
+const crumb=[...D.querySelectorAll(CRUMB)].find(a=>{const u=new URL(a.href||location.href,location.href);
+  return /\/mod\/assign\/view\.php/.test(u.pathname)&&u.searchParams.get('id')===cmid&&!u.searchParams.get('action')});
+const h1=txt('.page-header-headings h1, #page-header h1, header h1, h1'),h2=named(txt('[role=main] h2, #region-main h2, .page-context-header h2'));
+let assignName=named(crumb?crumb.textContent.replace(/\s+/g,' ').trim():'')||h2||(h1!==courseName?named(h1):'');
+if(!courseName&&h1!==assignName)courseName=named(h1);
+/* the section (a Moodle group), when the table shows one only */
+const groupName=(()=>{const sel=D.querySelector('select[name="group"]');
+  if(sel)return sel.value&&sel.value!=='0'&&sel.selectedOptions[0]?sel.selectedOptions[0].textContent.trim():'';
+  const one=D.querySelector('.groupselector');if(one&&/:/.test(one.textContent))return one.textContent.split(':').pop().trim();
+  const cur=D.querySelector('[class*="group"] [data-selected-option]');
+  const t=cur?cur.textContent.replace(/\s+/g,' ').trim():'';return /^(كل|جميع|all)(\s|$)/i.test(plain(t))?'':t})();
+const safe=s=>s.replace(/[\\/:*?"<>|\u0000-\u001f]+/g,' ').replace(/\s+/g,' ').trim();
+/* the course is the part cut when the name is too long for a file (255 bytes; an Arabic letter takes 2) */
+const zipName=(()=>{const tail=[courseName.includes(groupName)?'':groupName,assignName].map(t=>safe(t).slice(0,50).trim()).filter(Boolean);
+  const head=safe(courseName).slice(0,110-tail.join(' - ').length).trim();
+  return[head,...tail].filter(Boolean).join(' - ')||'Moodle '+new Date().toLocaleDateString('en-CA')})();
 const isGrading=/\/mod\/assign\/view\.php/.test(url.pathname)&&url.searchParams.get('action')==='grading';
 if(!cfg.wwwroot){stage(0,'bad','هذه ليست صفحة مودل');return}
 if(!isGrading){stage(0,'warn','افتح التمرين، ثم «عرض جميع التسليمات»، ثم اضغط الزر من المفضلة');return}
-$('.t').textContent=assignName||'سحب من مودل';$('.c').textContent=courseName;
+$('.t').textContent=assignName||'سحب من مودل';$('.c').textContent=[courseName,courseName.includes(groupName)?'':groupName].filter(Boolean).join(' · ');
 stage(0,'ok',location.host);
 
 /* ---------- 2. the table ---------- */
@@ -153,6 +177,10 @@ if(!withFiles.length){
 if(pagerHasMore)stage(1,'warn',count+'\nالجدول على صفحات: اختر «الكل» أسفله ثم اضغط الزر مرة أخرى');
 else stage(1,'ok',count);
 button(pagerHasMore?'تنزيل المعروض فقط':`تنزيل ${nFiles} ملفًا`);
+/* the name is there from the start, so it can be changed before or during the download */
+const nm=$('.nm'),nameField=on=>{$('.nmw').hidden=!on};
+nm.value=zipName;nameField(true);
+nm.onkeydown=e=>{if(e.key==='Enter'){nm.blur();if(phase==='save')save()}};
 
 /* the file is read piece by piece so the bar moves inside a big file too (onp gets the bytes so far and the size, 0 if unknown) */
 async function fetchFile(f,onp){const res=await fetch(f.url,{credentials:'same-origin',cache:'no-store'});
@@ -176,14 +204,13 @@ async function zip(entries,onp){const enc=new TextEncoder(),parts=[],cd=[];let o
   const cdSize=cd.reduce((a,x)=>a+(x.byteLength||x.length),0),end=new DataView(new ArrayBuffer(22));
   end.setUint32(0,0x06054b50,true);end.setUint16(8,entries.length,true);end.setUint16(10,entries.length,true);end.setUint32(12,cdSize,true);end.setUint32(16,off,true);
   return new Blob([...parts,...cd,end],{type:'application/zip'})}
-const safe=s=>s.replace(/[\\/:*?"<>|]+/g,' ').trim();
 let phase='get',Z=null,failedN=0;
-const zipFile=()=>{const n=safe(($('.nm')||{}).value||'')||safe(assignName||'Moodle');return new File([Z],n.replace(/\.zip$/i,'')+'.zip',{type:'application/zip'})};
+const zipFile=()=>{const n=safe(nm.value.replace(/\.zip$/i,''))||zipName;return new File([Z],n+(failedN?' - ناقص':'')+'.zip',{type:'application/zip'})};
 function save(){const f=zipFile();
   const a=D.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;D.body.appendChild(a);a.click();a.remove();
   stage(3,'ok',`\u2068${f.name}\u2069 · ${kb(f.size)}`);
   if(failedN){phase='get';button('أعد محاولة الملفات الفاشلة')}
-  else{phase='done';button('تم',true);hint('استورده في التطبيق من + أمام المساق')}}
+  else{phase='done';nameField(false);button('تم',true);hint('استورده في التطبيق من + أمام المساق')}}
 go.onclick=async()=>{
   if(phase==='done'){box.remove();return}
   if(phase==='save'){save();return}
@@ -220,12 +247,8 @@ go.onclick=async()=>{
     stage(3,'run','');prog(3,0);
     Z=await zip(entries,f=>prog(3,f));failedN=failed.length;
     prog(3,null);
-    /* 4.79.0 (user: «let me rename it before it goes to Downloads; I don't want to choose the place»): a name field here,
-       then one «تنزيل» saves it under that name in Safari's Downloads. */
+    /* one «تنزيل» saves it under the name in the field, in Safari's Downloads (user: «I don't want to choose the place») */
     stage(3,'run','');
-    const d=LI[3].querySelector('.d');d.innerHTML='<div class="nmw"><input class="nm" dir="auto" enterkeyhint="done" aria-label="اسم الملف"><span>.zip</span></div>';
-    const nm=d.querySelector('.nm');nm.value=`${safe(assignName||'Moodle')}${failed.length?' - ناقص':''}`;
-    nm.onkeydown=e=>{if(e.key==='Enter'){nm.blur();save()}};
     LI[3].querySelector('.mk').innerHTML='4';LI[3].dataset.s='now';
     phase='save';button('تنزيل');
     if(failed.length)alert('ملفات لم تنزل:\n'+failed.join('\n'));
